@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "korean-research": {
+      "command": "C:\\Users\\내이름\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      "args": ["C:\\Users\\내이름\\Documents\\korean-lit-review-skill-windows\\research_mcp.py"],
+      "env": {
+        "KCI_API_KEY": "발급받은키",
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}
