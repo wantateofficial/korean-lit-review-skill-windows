@@ -1,86 +1,157 @@
 # 논문 선행연구용 스킬 (for Windows)
 
-> ## ⚠️ 반드시 먼저 읽어 주세요: Windows에서는 Python 설치가 꼭 필요합니다
+> [!WARNING]
+> **Windows에서는 Python 3.9 이상이 꼭 필요합니다. 설치하지 않으면 작동하지 않습니다.**
 >
-> 이 도구는 **Python 3.9 이상**으로 실행됩니다. Windows에는 Python이 기본으로 들어 있지 않아서, **설치하지 않으면 아예 작동하지 않습니다.**
+> | 순서 | 할 일 |
+> |---|---|
+> | 1 | [python.org](https://www.python.org/downloads/windows/)에서 **Windows installer (64-bit)** 내려받기 |
+> | 2 | 설치 첫 화면에서 **"Add python.exe to PATH" 체크** |
+> | 3 | 명령 프롬프트에서 `py --version` 입력 → `Python 3.x.x`가 나오면 정상 |
 >
-> - [python.org/downloads](https://www.python.org/downloads/windows/)에서 **Windows installer (64-bit)** 를 받아 설치하세요.
-> - 설치 첫 화면 아래쪽의 **"Add python.exe to PATH"를 반드시 체크**하세요. 체크하지 않으면 Claude가 Python을 찾지 못합니다.
-> - **Microsoft Store의 "python"(앱 실행 별칭)은 쓰지 마세요.** 명령 프롬프트에서 `python`을 쳤을 때 Store가 열리면 진짜 Python이 아닙니다.
-> - 설치 확인: 명령 프롬프트(cmd)에서 `py --version` → `Python 3.x.x`가 나오면 정상입니다.
+> Microsoft Store의 python(앱 실행 별칭)은 사용하지 마세요.
 
-Mac 사용자는 Mac 버전 저장소를 쓰세요 → [korean-lit-review-skill (for Mac)](https://github.com/wantateofficial/korean-lit-review-skill)
+Mac 사용자는 [korean-lit-review-skill (for Mac)](https://github.com/wantateofficial/korean-lit-review-skill)을 사용하세요.
+
+Claude에게 "○○ 선행연구 찾아서 정리해 줘"라고 요청하면 국내외 논문을 검색해 표로 정리합니다.
 
 ---
 
-Claude에게 **"○○ 선행연구 찾아서 정리해줘"** 한마디로 국내외 선행연구를 찾고 표로 정리하게 해 주는 도구입니다.
-KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외 논문(OpenAlex·Crossref, 선택적으로 Google Scholar)을 한 번에 검색합니다.
+## 한눈에 보기
 
-## 왜 만들었나
-
-논문을 쓸 때 선행연구 조사는 시간이 가장 많이 드는 일 중 하나입니다.
-
-- KCI, RISS, Google Scholar를 **각각 따로** 들어가서 같은 검색어를 몇 번씩 바꿔 넣어야 합니다.
-- 학위논문은 KCI에 없고, 학술지 논문의 피인용 정보는 RISS에 없어서 **한 곳만 봐서는 빠지는 연구**가 생깁니다.
-- 찾은 논문을 엑셀에 옮기고, 참고문헌을 따라가며 또 찾는 일이 반복됩니다.
-
-이 도구는 그 반복 작업을 Claude에게 맡기기 위해 만들었습니다. 연구자는 주제와 기간만 말하고, **어떤 논문을 읽을지 판단하는 일**에 시간을 쓰면 됩니다.
-
-## 무엇을 할 수 있나
-
-| 단계 | Claude가 하는 일 |
+| 항목 | 내용 |
 |---|---|
-| 1. 검색어 넓히기 | 동의어·관련어·영어 검색어를 만듦 (예: 신어 → 신조어, 새말, Korean neologism) |
-| 2. 통합 검색 | KCI + RISS(학위·국내학술) + 해외 논문을 한 번에 검색하고 중복을 합침 |
-| 3. 고르기 | 초록·대상·방법·피인용 수를 보고 관련도 순으로 추림 |
-| 4. 거슬러 올라가기 | 핵심 KCI 논문의 키워드와 참고문헌을 보고 놓친 연구를 더 찾음 |
-| 5. 정리 | 선행연구 표, 연구 흐름, 연구 공백, 먼저 읽을 논문 5편 |
+| 대상 | Windows 10/11 + Claude Desktop 또는 Claude Code |
+| 검색 범위 | KCI 학술지 논문, RISS 학위·국내학술논문, 해외 논문 |
+| 필요한 것 | **Python 3.9 이상**, KCI Open API 키(무료) |
+| 설치 | `install.ps1` 실행 (자동 설정) |
+| 결과물 | 선행연구 표, 연구 흐름, 연구 공백, 우선 읽을 논문 |
 
-| 도구 | 하는 일 |
+## 작동 원리
+
+```mermaid
+flowchart LR
+    A["주제 입력"] --> B["검색어 확장<br/>동의어·영어"]
+    B --> C["통합 검색<br/>KCI·RISS·해외"]
+    C --> D["중복 제거<br/>본제목 기준"]
+    D --> E["선별<br/>초록·피인용"]
+    E --> F["참고문헌 추적<br/>KCI 상세"]
+    F --> G["정리<br/>표·흐름·공백"]
+    F -. "놓친 연구" .-> C
+```
+
+| 단계 | 처리 내용 | 담당 |
+|---|---|---|
+| 1. 검색어 확장 | 동의어, 관련어, 영어 검색어 생성 (예: 신어 → 신조어, 새말, Korean neologism) | 스킬 |
+| 2. 통합 검색 | 세 출처를 한 번에 검색 | MCP 서버 |
+| 3. 중복 제거 | 부제를 뺀 본제목으로 같은 논문을 합치고 다른 출처는 `also_in`에 기록 | MCP 서버 |
+| 4. 선별 | 초록, 연구 대상, 방법, 피인용 수로 관련도 판단 | 스킬 |
+| 5. 참고문헌 추적 | 핵심 KCI 논문의 키워드·참고문헌으로 재검색 | MCP 서버 + 스킬 |
+| 6. 정리 | 선행연구 표, 연구 흐름, 연구 공백, 우선 읽을 논문 5편 | 스킬 |
+
+## 데이터 출처
+
+| 출처 | 범위 | 접근 방식 | 키 | 주요 정보 | 제약 |
+|---|---|---|---|---|---|
+| KCI | 국내 등재 학술지 | 공식 Open API | 필요(무료) | 초록, 키워드, 피인용 수, 참고문헌 | 신청 IP에서만 작동 |
+| RISS | 석·박사 학위논문, 국내학술논문 | 공개 검색 화면 | 불필요 | 서지, 초록 일부 | 요청 간격 10초, 피인용 수 없음 |
+| OpenAlex | 해외 논문 약 2.5억 편 | 공식 API | 선택(무료) | 초록, 피인용 수, DOI | 키 없으면 공용 사용량 제한 |
+| Crossref | 해외 논문(DOI 등록분) | 공식 API | 불필요 | 서지, 피인용 수, DOI | OpenAlex가 막힐 때 대체 |
+| Google Scholar | 해외 논문 | SerpAPI | 선택(유료) | 검색 결과, 피인용 수 | 직접 자동 검색은 금지되어 있어 기본은 링크만 제공 |
+
+해외 검색 순서: **SerpAPI 키가 있으면 Google Scholar → 없으면 OpenAlex → 막히면 Crossref**
+
+## 구성
+
+| 구성 요소 | 파일 | 역할 |
+|---|---|---|
+| MCP 서버 | `research_mcp.py` | 검색 기능 전체. Python 표준 라이브러리만 사용 |
+| 자동 설치 | `install.ps1` | Python 확인, 키 입력, 연결 점검, Claude 설정 추가 |
+| 점검 | `test.bat` | 더블클릭으로 연결 점검과 예시 검색 |
+| 설정 예시 | `claude_desktop_config.example.json` | 수동 설치용 설정 예시 |
+| 스킬 | `skill/korean-lit-review/SKILL.md`, `korean-lit-review.zip` | 검색 순서와 정리 형식을 Claude에 지시 |
+
+```mermaid
+flowchart LR
+    U["사용자"] --> C["Claude"]
+    S["스킬<br/>작업 순서"] --> C
+    C <--> M["MCP 서버<br/>research_mcp.py"]
+    P["Python 3.9+"] -. "실행" .-> M
+    M --> K["KCI API"]
+    M --> R["RISS 검색 화면"]
+    M --> O["OpenAlex / Crossref"]
+```
+
+## MCP 도구
+
+| 도구 | 기능 |
 |---|---|
-| `search_all` | KCI + RISS + 해외 논문 통합 검색, 본제목 기준 중복 제거 |
-| `kci_search` | KCI 논문 검색 (초록, KCI 피인용 수, 학술지, 링크) |
-| `kci_article_detail` | KCI 논문 상세: 전체 초록, 키워드, 참고문헌 목록 |
-| `riss_search` | RISS 학위논문(석·박사)·국내학술논문 검색 |
-| `scholar_search` | 해외 논문 검색 (OpenAlex → 막히면 Crossref, SerpAPI 키가 있으면 Google Scholar) |
-
-**할 수 없는 것**: 논문 원문(PDF)은 가져오지 않습니다(서지·초록까지). Google Scholar는 자동 검색을 허용하지 않아 기본으로는 쓰지 않고, 검색 링크만 함께 줍니다. RISS 논문은 피인용 수가 나오지 않습니다.
+| `search_all` | KCI + RISS + 해외 논문 통합 검색, 중복 제거 |
+| `kci_search` | KCI 논문 검색 |
+| `kci_article_detail` | KCI 논문 상세: 전체 초록, 키워드, 참고문헌 |
+| `riss_search` | RISS 학위논문·국내학술논문 검색 |
+| `scholar_search` | 해외 논문 검색 |
 
 ---
 
-## 설치 순서 (Windows)
+## 설치
 
 ### 0. Python 설치 (필수)
-위 경고 상자대로 Python 3.9 이상을 설치하고 `py --version`으로 확인하세요.
 
-### 1. KCI Open API 키 받기 (필수, 무료)
-1. [KCI](https://www.kci.go.kr) 로그인 (KCI 개인회원은 한국연구재단 KRI 회원가입으로 만듭니다)
-2. KCI 데이터 제공 → OPEN API → **OPEN API 키신청**
-3. 이용 목적·기간·**신청 IP**(지금 쓰는 인터넷의 공인 IP)를 적어 제출
-4. 담당자 승인 후(보통 1주일 안) 이메일로 키가 옵니다
+맨 위 경고 상자의 순서대로 설치합니다.
 
-> 개인 연구용은 온라인 신청으로 충분합니다. 기관 명의로 쓰려면 공문이 따로 필요합니다.
-> 키는 신청한 IP에서만 작동할 수 있습니다. 다른 네트워크에서 쓰려면 KCI 마이페이지에서 IP를 추가하세요.
+### 1. KCI Open API 키 발급 (무료, 약 1주일)
+
+| 순서 | 할 일 |
+|---|---|
+| 1 | [KCI](https://www.kci.go.kr) 로그인 (한국연구재단 KRI 회원가입으로 계정 생성) |
+| 2 | KCI 데이터 제공 → OPEN API → **OPEN API 키신청** |
+| 3 | 이용 목적, 기간, **신청 IP**(현재 인터넷의 공인 IP) 입력 후 제출 |
+| 4 | 승인 후 이메일로 키 수령 |
+
+> 다른 네트워크에서 쓰려면 KCI 마이페이지에서 IP를 추가합니다.
 
 ### 2. 내려받기
-이 페이지 위쪽 초록색 **Code → Download ZIP** → 압축을 `문서\korean-lit-review-skill-windows` 폴더에 풉니다.
-(또는 `git clone https://github.com/wantateofficial/korean-lit-review-skill-windows.git`)
 
-### 3. 자동 설치 (권장)
-1. 압축을 푼 폴더에서 빈 곳을 Shift + 오른쪽 클릭 → **"PowerShell 창 열기"** (또는 "터미널에서 열기")
-2. 아래 명령을 붙여 넣고 Enter:
+이 페이지의 **Code → Download ZIP**을 누르고 `문서\korean-lit-review-skill-windows`에 압축을 풉니다.
+
+### 3. 자동 설치
+
+1. 압축을 푼 폴더 빈 곳에서 Shift + 오른쪽 클릭 → **PowerShell 창 열기**
+2. 아래 명령을 붙여 넣고 Enter
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
-3. KCI API 키를 물으면 붙여 넣습니다. 스크립트가 다음을 알아서 합니다.
-   - Python 3.9 이상이 있는지 확인 (없으면 설치 페이지를 열고 멈춤)
-   - KCI·해외 검색 연결 점검
-   - Claude Desktop 설정 파일(`%APPDATA%\Claude\claude_desktop_config.json`)에 `korean-research` 추가 (기존 설정은 `.bak`으로 백업하고 다른 항목은 그대로 둠)
-4. **Claude Desktop을 완전히 종료**(작업 표시줄 트레이 아이콘 → Quit)한 뒤 다시 실행합니다.
+3. KCI API 키를 입력합니다.
+4. Claude Desktop을 트레이 아이콘에서 **Quit**으로 완전히 종료한 뒤 다시 실행합니다.
 
-### 3-1. 수동 설치 (자동 설치가 안 될 때)
-Claude Desktop → 설정 → 개발자(Developer) → **Edit Config**로 열고 아래를 넣습니다 (`claude_desktop_config.example.json` 참고).
-`command`에는 Python 실행 파일의 **전체 경로**를 넣는 것이 가장 확실합니다. 경로는 cmd에서 `py -3 -c "import sys; print(sys.executable)"`로 확인하세요.
+| install.ps1 단계 | 처리 내용 |
+|---|---|
+| 1/4 Python 확인 | 3.9 이상이 없으면 설치 페이지를 열고 중단 |
+| 2/4 키 입력 | KCI API 키 입력 |
+| 3/4 연결 점검 | KCI, 해외 검색 연결 확인 |
+| 4/4 Claude 설정 | `%APPDATA%\Claude\claude_desktop_config.json`에 추가. 기존 파일은 `.bak`으로 백업, Store판 Claude 경로도 처리 |
+
+### 4. 확인
+
+`test.bat`을 더블클릭하고 키를 입력합니다. `[성공]`이 나오면 정상입니다.
+
+### 5. 스킬 추가
+
+| 환경 | 방법 |
+|---|---|
+| Claude Desktop / claude.ai | 설정 → Capabilities → Skills → `korean-lit-review.zip` 업로드 |
+| Claude Code | `skill\korean-lit-review` 폴더를 `%USERPROFILE%\.claude\skills\`에 복사 |
+
+### 6. 사용 예
+
+> 신어 형성에 관한 선행연구를 2010년 이후로 찾아서 표로 정리하고, 연구 공백도 짚어 줘
+
+<details>
+<summary><b>수동 설치 (자동 설치가 안 될 때, Claude Code)</b></summary>
+
+Claude Desktop → 설정 → 개발자 → **Edit Config**에 아래를 추가합니다.
+Python 경로는 명령 프롬프트에서 `py -3 -c "import sys; print(sys.executable)"`로 확인합니다.
 
 ```json
 {
@@ -97,65 +168,57 @@ Claude Desktop → 설정 → 개발자(Developer) → **Edit Config**로 열고
   }
 }
 ```
-> JSON에서는 경로의 `\`를 `\\`로 두 번 써야 합니다.
+> JSON 경로에서는 `\`를 `\\`로 씁니다.
 
-### 4. 잘 되는지 확인
-- 폴더의 **`test.bat`** 를 더블클릭 → KCI 키 입력 → `[성공]`이 나오면 정상입니다.
-- 또는 cmd에서:
-  ```bat
-  set KCI_API_KEY=발급받은키
-  py -3 research_mcp.py --test "신어 형성" "Korean neologism"
-  ```
-  RISS 규칙 때문에 10~20초쯤 걸립니다.
-
-### 5. 스킬 넣기
-- **Claude Desktop / claude.ai**: 설정 → Capabilities(기능) → Skills → 업로드에서 `korean-lit-review.zip` 올리기
-- **Claude Code**: `skill\korean-lit-review` 폴더를 `%USERPROFILE%\.claude\skills\` 안에 복사
-
-### 6. Claude Code(터미널)에서 쓰는 경우
+Claude Code:
 ```bat
 claude mcp add korean-research -s user -e KCI_API_KEY=발급받은키 -e PYTHONUTF8=1 -- py -3 "%USERPROFILE%\Documents\korean-lit-review-skill-windows\research_mcp.py"
 ```
 
-### 7. 써 보기
-> 신어 형성에 관한 선행연구를 2010년 이후로 찾아서 표로 정리하고, 연구 공백도 짚어줘
+명령 프롬프트 테스트:
+```bat
+set KCI_API_KEY=발급받은키
+py -3 research_mcp.py --check
+py -3 research_mcp.py --test "신어 형성" "Korean neologism"
+```
+</details>
 
 ---
 
-## 자주 나는 문제 (Windows)
-
-| 증상 | 해결 |
-|---|---|
-| `'py'은(는) 내부 또는 외부 명령...이 아닙니다` | Python이 없거나 PATH에 없습니다. python.org 설치 프로그램을 다시 실행해 **Add python.exe to PATH**를 체크하세요. |
-| `python`을 치면 Microsoft Store가 열림 | Store 별칭입니다. 설정 → 앱 → 고급 앱 설정 → **앱 실행 별칭**에서 python.exe / python3.exe를 끄고, python.org 버전을 설치하세요. |
-| Claude 도구 목록에 `korean-research`가 안 보임 | Claude를 트레이에서 완전히 종료 후 재실행. 그래도 안 되면 설정 → 개발자에서 서버 로그를 확인하세요. |
-| 결과의 한글이 깨짐 | 설정의 `env`에 `"PYTHONUTF8": "1"`이 있는지 확인하세요 (install.ps1은 자동으로 넣습니다). |
-| KCI만 실패 (`등록되지 않은 key` 등) | 키 오타, 또는 신청 IP와 지금 인터넷 IP가 다릅니다. KCI 마이페이지에서 IP를 추가하세요. |
-| 해외 검색이 Crossref로만 나옴 | OpenAlex 무료 공용 사용량이 다 찬 것입니다. [openalex.org](https://openalex.org/settings/api)에서 무료 키를 받아 `env`에 `"OPENALEX_API_KEY"`로 넣으세요. |
-| Microsoft Store 버전 Claude 사용 | 설정 파일 위치가 다를 수 있습니다. install.ps1은 Store 경로도 찾아서 함께 적용합니다. |
-
-## 선택 설정 (환경 변수)
+## 설정값
 
 | 이름 | 필수 | 설명 |
 |---|---|---|
 | `KCI_API_KEY` | 필수 | KCI Open API 인증키 |
-| `PYTHONUTF8` | 권장 | `1`로 두면 Windows에서 한글 입출력이 안전합니다 |
-| `SERPAPI_KEY` | 선택 | 넣으면 해외 검색에 Google Scholar 결과를 씀 (무료 한도를 넘으면 유료) |
-| `OPENALEX_API_KEY` | 선택 | OpenAlex 무료 키 (해외 검색을 많이 할 때) |
-| `OPENALEX_MAILTO` | 선택 | OpenAlex에 알릴 연락 이메일 |
-| `RISS_MIN_INTERVAL` | 선택 | RISS 요청 간격(초). 기본 10 (riss.kr robots.txt의 Crawl-delay) |
+| `PYTHONUTF8` | 권장 | `1`로 두면 한글 입출력이 안전합니다 (install.ps1이 자동 설정) |
+| `OPENALEX_API_KEY` | 선택 | OpenAlex 무료 키. 해외 검색을 자주 할 때 권장 |
+| `OPENALEX_MAILTO` | 선택 | OpenAlex에 전달할 연락 이메일 |
+| `SERPAPI_KEY` | 선택 | Google Scholar 결과 사용. 무료 한도 초과 시 유료 |
+| `RISS_MIN_INTERVAL` | 선택 | RISS 요청 간격(초). 기본 10 |
 
-## 왜 검색이 10~20초 걸리나요?
-RISS가 robots.txt로 **요청 사이 10초 간격**(Crawl-delay 10)을 요구해서, 학위논문과 국내학술논문을 차례로 가져오는 데 최소 10초가 걸립니다. KCI와 해외 검색은 그동안 동시에 진행됩니다. RISS 서버에 부담을 주지 않기 위한 것이니 간격을 줄이지 않는 것을 권합니다.
+## 자주 나는 문제
 
-## 꼭 지켜 주세요
+| 증상 | 해결 |
+|---|---|
+| `'py'은(는) 내부 또는 외부 명령...이 아닙니다` | Python 설치 프로그램을 다시 실행해 **Add python.exe to PATH**를 체크합니다. |
+| `python` 입력 시 Microsoft Store가 열림 | 설정 → 앱 → 고급 앱 설정 → **앱 실행 별칭**에서 python.exe, python3.exe를 끕니다. |
+| 도구 목록에 `korean-research`가 없음 | Claude를 트레이에서 Quit한 뒤 다시 실행합니다. |
+| 한글이 깨짐 | 설정의 `env`에 `"PYTHONUTF8": "1"`이 있는지 확인합니다. |
+| KCI만 실패 | 키 오타이거나 신청 IP와 현재 IP가 다릅니다. KCI 마이페이지에서 IP를 추가합니다. |
+| 해외 결과가 Crossref로만 나옴 | OpenAlex 공용 사용량이 찼습니다. OpenAlex 무료 키를 넣습니다. |
+| 검색이 10~20초 걸림 | 정상입니다. RISS robots.txt가 요청 간격 10초를 요구합니다. |
 
-- **키를 GitHub에 올리지 마세요.** KCI 키는 개인별·IP별로 발급됩니다. Claude 설정 파일에만 두세요.
-- **검색 결과 데이터를 다시 배포하지 마세요.** KCI 이용 조건상 받은 원천 데이터를 제3자에게 넘기거나 재배포할 수 없습니다. 이 저장소에는 코드만 있습니다.
-- **출처를 밝혀 주세요.** KCI 데이터를 쓴 결과물(논문, AI 모델, 서비스)에는 "KCI(한국학술지인용색인) 데이터 활용"을 명시해야 합니다.
-- **RISS에 무리를 주지 마세요.** RISS 공식 API는 기관·대학에만 발급되므로, 이 도구는 누구나 볼 수 있는 RISS 검색 화면을 읽습니다. RISS 화면 구조가 바뀌면 검색 부분을 고쳐야 할 수 있습니다.
-- 도구가 돌려준 서지 정보는 반드시 원문과 대조해 확인한 뒤 인용하세요.
+## 이용 수칙
+
+| 수칙 | 이유 |
+|---|---|
+| API 키를 GitHub 등에 올리지 않기 | 키는 개인·IP별로 발급됩니다 |
+| 검색 결과 데이터를 재배포하지 않기 | KCI 이용 조건상 원천 데이터의 제3자 제공·재배포 금지. 이 저장소에는 코드만 있습니다 |
+| KCI 출처 표기 | KCI 데이터를 쓴 결과물에는 "KCI(한국학술지인용색인) 데이터 활용"을 밝혀야 합니다 |
+| RISS 요청 간격 유지 | RISS 공식 API는 기관 전용이라 공개 검색 화면을 읽습니다. 서버 부담을 줄이기 위해 10초 간격을 지킵니다 |
+| 인용 전 원문 대조 | 자동 수집한 서지 정보에는 오류가 있을 수 있습니다 |
 
 ## 라이선스
 
-코드는 [MIT License](LICENSE)입니다. 검색으로 가져온 데이터의 권리와 이용 조건은 각 제공처(KCI·RISS·OpenAlex·Crossref·Google Scholar)를 따릅니다.
+코드는 [MIT License](LICENSE)를 따릅니다.
+검색 데이터의 권리와 이용 조건은 각 제공처(KCI, RISS, OpenAlex, Crossref, Google Scholar)를 따릅니다.
